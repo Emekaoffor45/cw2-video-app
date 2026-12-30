@@ -1,0 +1,19 @@
+# Runs the three microservices on a laptop: docker compose up --build
+# NODE_ENV=development keeps data in memory, so no Azure account or secret is needed.
+# Later additions: Prometheus, Grafana.
+services:
+  user-service:
+    build: ./services/user-service
+    ports: ["3001:3001"]
+    environment:
+      NODE_ENV: development
+
+  video-service:
+    build: ./services/video-service
+    ports: ["3002:3002"]
+    environment:
+      NODE_ENV: development
+
+  processing-service:
+    build: ./services/processing-service
+    ports: ["3003:3003"]
