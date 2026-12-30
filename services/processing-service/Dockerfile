@@ -6,6 +6,8 @@ RUN npm ci --omit=dev
 
 # ---- runtime stage: small image, non-root user ----
 FROM node:22-alpine
+# ffmpeg converts the videos and makes the thumbnails
+RUN apk add --no-cache ffmpeg
 ENV NODE_ENV=production PORT=3003
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules

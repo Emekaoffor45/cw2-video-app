@@ -15,7 +15,8 @@ const cat = bearer('cat', 'consumer');
 
 function setup(storageChanges = {}) {
   const storage = Object.assign(createFakeStorage(), storageChanges);
-  const app = createApp({ store: createMemoryStore(), storage, jwtSecret: 'test', allowedOrigin: '*' });
+  const store = createMemoryStore();
+  const app = createApp({ store, storage, jwtSecret: 'test', allowedOrigin: '*' });
   const call = (method, path, who, body) => {
     const r = request(app)[method](path);
     if (who) r.set('Authorization', who);
@@ -26,7 +27,7 @@ function setup(storageChanges = {}) {
     await call('post', V + '/' + body.video.id + '/complete', ada);
     return body.video.id;
   };
-  return { storage, call, upload };
+  return { store, storage, call, upload };
 }
 
 test('a creator uploads: gets a link, then the job goes on the queue', async () => {
@@ -109,4 +110,23 @@ test('no token, or a token signed with another secret, is refused', async () => 
   const { call } = setup();
   assert.strictEqual((await call('get', V)).status, 401);
   assert.strictEqual((await call('get', V, bearer('eve', 'creator', 'wrong'))).status, 401);
+});
+
+test('after processing, viewers get the converted copy and a thumbnail', async () => {
+  const { store, call, upload } = setup();
+  const id = await upload('Goal!');
+  const before = (await call('get', V + '/' + id, ben)).body;
+  assert.strictEqual(before.video.thumbnailUrl, null);
+  assert.ok(before.playUrl.endsWith('/play/' + id + '.mp4')); // the original, until the copy is ready
+  await store.updateVideo(id, { status: 'ready', playBlobName: 'converted/x.mp4', thumbnailBlobName: 'x.jpg', durationSeconds: 9 });
+  const after = (await call('get', V + '/' + id, ben)).body;
+  assert.ok(after.playUrl.endsWith('/converted/x.mp4'));
+  assert.ok(after.video.thumbnailUrl.endsWith('/thumbnail/x.jpg'));
+  assert.strictEqual(after.video.durationSeconds, 9);
+});
+
+test('a video that could not be processed is left out of the feed', async () => {
+  const { store, call, upload } = setup();
+  await store.updateVideo(await upload('Broken'), { status: 'failed' });
+  assert.strictEqual((await call('get', V, ben)).body.videos.length, 0);
 });

@@ -12,9 +12,11 @@ module.exports = ({ store, storage, jwtSecret }) => {
   const router = express.Router();
 
   // What the website sees. Internal fields such as creatorId stay private.
-  const publicVideo = (v) => ({
+  const publicVideo = async (v) => ({
     id: v.id, title: v.title, description: v.description, creatorName: v.creatorName,
-    status: v.status, aiDescription: v.aiDescription || null, createdAt: v.createdAt,
+    status: v.status, aiDescription: v.aiDescription || null,
+    thumbnailUrl: v.thumbnailBlobName ? await storage.thumbnailUrl(v.thumbnailBlobName) : null,
+    durationSeconds: v.durationSeconds || null, createdAt: v.createdAt,
     rating: { average: Math.round(v.ratingAverage * 10) / 10, count: v.ratingCount },
     _links: {
       self: '/api/v1/videos/' + v.id,
@@ -64,14 +66,14 @@ module.exports = ({ store, storage, jwtSecret }) => {
       createdAt: new Date().toISOString(),
     };
     await store.createVideo(video);
-    res.status(201).json({ video: publicVideo(video), uploadUrl: await storage.uploadUrl(video.blobName) });
+    res.status(201).json({ video: await publicVideo(video), uploadUrl: await storage.uploadUrl(video.blobName) });
   }));
 
   // UPLOAD, step 2: the browser says the file has arrived. We check, then queue the background work.
   router.post('/:id/complete', asyncHandler(async (req, res) => {
     const { video } = req;
     if (video.creatorId !== req.user.id) return res.status(403).json({ error: 'This is not your video' });
-    if (video.status !== 'uploading') return res.json({ video: publicVideo(video) }); // already done
+    if (video.status !== 'uploading') return res.json({ video: await publicVideo(video) }); // already done
 
     const file = await storage.fileInfo(video.blobName);
     if (!file || !file.size) return res.status(409).json({ error: 'The video file has not arrived yet' });
@@ -80,7 +82,7 @@ module.exports = ({ store, storage, jwtSecret }) => {
     // Queue first: if this fails the video stays "uploading" and the browser can simply try again.
     await storage.queueJob({ videoId: video.id, blobName: video.blobName });
     await store.updateVideo(video.id, { status: 'processing' });
-    res.status(202).json({ video: publicVideo({ ...video, status: 'processing' }) });
+    res.status(202).json({ video: await publicVideo({ ...video, status: 'processing' }) });
   }));
 
   // FEED and SEARCH
@@ -90,12 +92,12 @@ module.exports = ({ store, storage, jwtSecret }) => {
       limit: clamp(req.query.limit, 12, 50),
       cursor: /^\d{1,6}$/.test(req.query.cursor) ? req.query.cursor : null,
     });
-    res.json({ videos: items.map(publicVideo), nextCursor });
+    res.json({ videos: await Promise.all(items.map(publicVideo)), nextCursor });
   }));
 
-  // VIEW
+  // VIEW: the converted copy if it is ready, otherwise the original file
   router.get('/:id', asyncHandler(async (req, res) => {
-    res.json({ video: publicVideo(req.video), playUrl: await storage.playUrl(req.video.blobName) });
+    res.json({ video: await publicVideo(req.video), playUrl: await storage.playUrl(req.video.playBlobName || req.video.blobName) });
   }));
 
   // COMMENT

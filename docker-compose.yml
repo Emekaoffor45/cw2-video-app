@@ -17,3 +17,5 @@ services:
   processing-service:
     build: ./services/processing-service
     ports: ["3003:3003"]
+    environment:
+      NODE_ENV: development

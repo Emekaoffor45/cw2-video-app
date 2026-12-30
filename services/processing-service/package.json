@@ -1,7 +1,7 @@
 {
   "name": "processing-service",
-  "version": "0.1.0",
-  "description": "COM769 CW2 - processing microservice (queue worker: transcode, thumbnails, Video Indexer)",
+  "version": "0.2.0",
+  "description": "COM769 CW2 - processing microservice (video conversion, thumbnails, Video Indexer)",
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",
@@ -13,6 +13,10 @@
   },
   "license": "MIT",
   "dependencies": {
+    "@azure/cosmos": "^4.10.4",
+    "@azure/identity": "^4.14.1",
+    "@azure/storage-blob": "^12.34.0",
+    "@azure/storage-queue": "^12.32.0",
     "express": "^4.22.3"
   },
   "devDependencies": {

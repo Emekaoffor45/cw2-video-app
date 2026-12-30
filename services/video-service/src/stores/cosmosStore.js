@@ -22,7 +22,7 @@ function createCosmosStore({ endpoint, key }) {
     async listVideos({ search, limit, cursor }) {
       // Looks across partitions, so it costs more RU. Paging keeps each request small.
       const query = {
-        query: "SELECT * FROM c WHERE c.status != 'uploading'"
+        query: "SELECT * FROM c WHERE c.status IN ('processing', 'ready')"
           + (search ? ' AND CONTAINS(c.searchText, @search)' : '')
           + ' ORDER BY c.createdAt DESC OFFSET @start LIMIT @limit',
         parameters: [
