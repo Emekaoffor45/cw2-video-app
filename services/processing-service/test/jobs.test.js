@@ -36,7 +36,7 @@ function setup({ video, source, ai } = {}) {
     saveVideo: async (name, from) => { saved.push(name); await fs.copyFile(from, path.join(folder, 'out.mp4')); },
     saveThumbnail: async (name, from) => { saved.push(name); await fs.copyFile(from, path.join(folder, 'out.jpg')); },
     removeAll: async (v) => { saved.push('removed ' + v.blobName); },
-    readUrl: () => 'https://fake/v1',
+    readUrl: async () => 'https://fake/v1', // async, like the real one
   };
   const sent = [];
   const queue = { send: async (job, delay) => { sent.push({ ...job, delay }); } };
@@ -223,4 +223,17 @@ test('a Video Indexer error says why, without leaking the private link', async (
     assert.ok(!err.message.includes('SECRET'));
     return true;
   });
+});
+
+test('Video Indexer is given a real, read-only link to the video', async () => {
+  const { createAzureFiles } = require('../src/files');
+  const files = createAzureFiles('DefaultEndpointsProtocol=https;AccountName=demo;AccountKey=' + Buffer.from('test').toString('base64') + ';EndpointSuffix=core.windows.net');
+  let given;
+  const ai = { submit: async ({ videoUrl }) => { given = videoUrl; return 'ai1'; } };
+  const { records } = setup({ video: { status: 'ready' } });
+  const store = { getVideo: async () => records.get('v1'), updateVideo: async () => {} };
+  await createJobHandler({ files, store, queue: { send: async () => {} }, ai }).run({ videoId: 'v1', step: 'describe' });
+  const url = new URL(given);
+  assert.strictEqual(url.origin + url.pathname, 'https://demo.blob.core.windows.net/videos/v1.mp4');
+  assert.strictEqual(url.searchParams.get('sp'), 'r');
 });

@@ -44,7 +44,7 @@ function createJobHandler({ files, store, queue, ai = null }) {
   async function describeVideo(video, job) {
     if (!ai || video.aiStatus === 'done' || video.aiStatus === 'failed') return;
     if (!video.indexerId) {
-      const videoUrl = files.readUrl(video.playBlobName || video.blobName, 180);
+      const videoUrl = await files.readUrl(video.playBlobName || video.blobName, 180);
       const indexerId = await ai.submit({ name: video.id, videoUrl });
       try {
         await store.updateVideo(video.id, { indexerId, aiStatus: 'working' });
