@@ -107,6 +107,7 @@ let search = '';
 let loading = false;
 let round = 0; // goes up on every new search, so late answers to an old one are ignored
 let muted = true;
+let speed = 1;
 
 function note(text, buttonText, action) {
   const box = document.createElement('div');
@@ -187,6 +188,25 @@ function makeCard(video) {
     for (const c of feed.children) showSound(c);
   });
 
+  // Fast-forward: drag the bar, press the left or right arrow key, or change the speed.
+  const seek = $('.seek', card);
+  const position = $('input', seek);
+  const showTime = () => {
+    seek.hidden = !Number.isFinite(player.duration);
+    if (seek.hidden) return;
+    position.max = player.duration;
+    position.value = player.currentTime;
+    position.setAttribute('aria-valuetext', clock(player.currentTime) + ' of ' + clock(player.duration));
+    $('.time', seek).textContent = clock(player.currentTime) + ' / ' + clock(player.duration);
+  };
+  for (const name of ['loadedmetadata', 'timeupdate', 'seeked']) player.addEventListener(name, showTime);
+  player.addEventListener('loadedmetadata', () => { player.playbackRate = speed; });
+  position.addEventListener('input', () => { player.currentTime = Number(position.value); });
+  $('.speed', card).addEventListener('click', () => {
+    speed = { 1: 1.5, 1.5: 2, 2: 1 }[speed];
+    for (const c of feed.children) showSpeed(c);
+  });
+
   const stars = $('.stars', card);
   for (let n = 1; n <= 5; n += 1) {
     const star = document.createElement('button');
@@ -205,6 +225,7 @@ function makeCard(video) {
   }
   fillCard(card, video);
   showSound(card);
+  showSpeed(card);
   return card;
 }
 
@@ -242,11 +263,26 @@ function move(step) {
   feed.scrollBy({ top: step * feed.clientHeight });
 }
 document.addEventListener('keydown', (event) => {
+  if (!session || $('dialog[open]') || event.target.matches('input, textarea')) return;
   const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
-  if (!step || !session || $('dialog[open]') || event.target.matches('input, textarea')) return;
+  const jump = { ArrowRight: 5, ArrowLeft: -5 }[event.key]; // seconds
+  const player = $('[data-visible="1"] video', feed);
+  if (step) move(step);
+  else if (jump && player && Number.isFinite(player.duration)) {
+    player.currentTime = Math.min(Math.max(player.currentTime + jump, 0), player.duration);
+  } else return;
   event.preventDefault();
-  move(step);
 });
+
+function showSpeed(card) {
+  const player = $('video', card);
+  if (!player) return;
+  player.playbackRate = speed;
+  $('.speed .disc', card).textContent = speed + 'x';
+  $('.speed', card).setAttribute('aria-label', 'Playback speed, now ' + speed + 'x');
+}
+
+const clock = (seconds) => Math.floor(seconds / 60) + ':' + String(Math.floor(seconds % 60)).padStart(2, '0');
 
 // Plays only the video on screen, and asks for its link only when it's needed.
 const watcher = new IntersectionObserver((entries) => {

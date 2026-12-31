@@ -89,9 +89,17 @@ fieldset input { width: 18px; min-height: 18px; margin: .1rem 0 0; accent-color:
 .glass { display: grid; justify-items: start; justify-content: stretch; gap: .2rem; min-height: 0; margin-top: .4rem; padding: .65rem .85rem; border: 1px solid rgb(255 255 255 / .28); border-radius: 12px; background: rgb(255 255 255 / .16); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); font-weight: 400; font-size: .92rem; line-height: 1.4; text-align: left; pointer-events: auto; }
 .glass:hover { background: rgb(255 255 255 / .26); }
 .glass span { max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.seek { display: flex; align-items: center; gap: .7rem; margin-top: .3rem; font-size: .85rem; font-variant-numeric: tabular-nums; pointer-events: auto; }
+.seek input { flex: 1; appearance: none; min-height: 28px; height: 28px; padding: 0; border: 0; background: none; box-shadow: none !important; cursor: pointer; }
+.seek input::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: rgb(255 255 255 / .5); }
+.seek input::-moz-range-track { height: 4px; border-radius: 2px; background: rgb(255 255 255 / .5); }
+.seek input::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; margin-top: -6px; border-radius: 50%; background: #fff; }
+.seek input::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 50%; background: #fff; }
+.seek input:focus-visible { outline: 3px solid #fff; border-radius: 8px; }
 .info :focus-visible { outline-color: #fff; }
 .rail { display: grid; gap: 14px; width: 76px; padding-bottom: 6px; }
 .rail button { flex-direction: column; gap: .3rem; padding: 0; background: none; font-size: .82rem; color: var(--soft); }
+.speed .disc { font-size: 1rem; font-weight: 700; }
 .disc { display: grid; place-items: center; width: 50px; height: 50px; border-radius: 50%; background: var(--field); color: var(--text); }
 .rail button:hover .disc { background: #e2e5e7; }
 
@@ -138,7 +146,7 @@ progress::-moz-progress-bar { background: var(--accent); }
   .video { position: relative; height: calc(100dvh - 60px); padding: 0; }
   .stage { width: 100%; aspect-ratio: auto; border-radius: 0; }
   .info { padding-right: 84px; }
-  .rail { position: absolute; right: 6px; bottom: 80px; width: 70px; }
+  .rail { position: absolute; right: 6px; bottom: 24px; width: 70px; }
   .rail button { color: #fff; text-shadow: 0 1px 3px rgb(0 0 0 / .7); }
   .rail .disc { background: rgb(0 0 0 / .5); color: #fff; }
   .move { display: none; }

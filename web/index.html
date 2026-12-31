@@ -135,11 +135,16 @@
             <span class="average"></span>
           </div>
           <button class="glass" type="button" aria-label="Open all comments" hidden></button>
+          <div class="seek" hidden>
+            <input type="range" min="0" max="100" step="0.1" value="0" aria-label="Position in the video">
+            <span class="time"></span>
+          </div>
         </div>
       </div>
       <div class="rail">
         <button class="open-comments" type="button"><span class="disc"><svg class="i" aria-hidden="true"><use href="#i-chat"/></svg></span>Comments</button>
         <button class="sound" type="button"><span class="disc"><svg class="i" aria-hidden="true"><use href="#i-mute"/></svg></span><span class="word">Sound off</span></button>
+        <button class="speed" type="button" aria-label="Playback speed, now 1x"><span class="disc">1x</span>Speed</button>
         <button class="delete" type="button" hidden><span class="disc"><svg class="i" aria-hidden="true"><use href="#i-bin"/></svg></span>Delete</button>
         <button class="move" type="button" data-move="-1" aria-label="Previous video"><span class="disc"><svg class="i" aria-hidden="true"><use href="#i-up"/></svg></span></button>
         <button class="move" type="button" data-move="1" aria-label="Next video"><span class="disc"><svg class="i" aria-hidden="true"><use href="#i-down"/></svg></span></button>
