@@ -28,12 +28,14 @@ function setup({ video, source, ai } = {}) {
   const store = {
     getVideo: async (id) => (records.has(id) ? { ...records.get(id) } : null),
     updateVideo: async (id, changes) => { Object.assign(records.get(id), changes); },
+    removeVideo: async (id) => { records.delete(id); },
   };
   const saved = [];
   const files = {
     download: async (name, to) => { saved.push('download'); await fs.copyFile(source, to); },
     saveVideo: async (name, from) => { saved.push(name); await fs.copyFile(from, path.join(folder, 'out.mp4')); },
     saveThumbnail: async (name, from) => { saved.push(name); await fs.copyFile(from, path.join(folder, 'out.jpg')); },
+    removeAll: async (v) => { saved.push('removed ' + v.blobName); },
     readUrl: () => 'https://fake/v1',
   };
   const sent = [];
@@ -173,4 +175,38 @@ test('Video Indexer: signs in once, and turns the report into words', async () =
   assert.deepStrictEqual(await ai.result('vi1'), { description: 'Shows cat. Mentions Tuna.', searchWords: 'cat tuna hello there' });
   assert.strictEqual(calls.filter((u) => u.includes('generateAccessToken')).length, 1);
   assert.strictEqual(readReport({}).description, null);
+});
+
+test('deleting clears the files, the AI copy and the record, and is safe to repeat', async () => {
+  const removed = [];
+  const { handler, records, saved } = setup({
+    video: { status: 'ready', deletedAt: 'now', indexerId: 'ai1' }, ai: { remove: async (id) => { removed.push(id); } },
+  });
+  await handler.run({ videoId: 'v1', step: 'delete' });
+  assert.deepStrictEqual([removed, saved, records.size], [['ai1'], ['removed v1.mp4'], 0]);
+  await handler.run({ videoId: 'v1', step: 'delete' });
+  assert.strictEqual(saved.length, 1);
+});
+
+test('a delete waits for the mark, and for a conversion that is still running', async () => {
+  const early = setup({ video: { status: 'ready' } });
+  await assert.rejects(early.handler.run({ videoId: 'v1', step: 'delete' }), NotReadyError);
+  assert.deepStrictEqual([early.saved, early.records.size], [[], 1]);
+
+  const busy = setup({ video: { deletedAt: 'now' } });
+  await busy.handler.run({ videoId: 'v1', step: 'delete' });
+  assert.deepStrictEqual([busy.saved, busy.sent], [[], [{ videoId: 'v1', step: 'delete', delay: 30 }]]);
+  await busy.handler.run({ videoId: 'v1' }); // a conversion that hasn't started is dropped
+  await busy.handler.run({ videoId: 'v1', step: 'delete' });
+  assert.deepStrictEqual([busy.saved, busy.records.size], [['removed v1.mp4'], 0]);
+});
+
+test('Video Indexer delete accepts "already gone" and reports real failures', async () => {
+  const make = (status) => createVideoIndexer({
+    accountId: 'a', resourceId: '/r', location: 'x', credential: { getToken: async () => ({ token: 't' }) },
+    fetchFn: async (url, o) => (o.method === 'DELETE' ? { ok: status < 300, status } : { ok: true, json: async () => ({ accessToken: 'x' }) }),
+  });
+  await make(204).remove('i');
+  await make(404).remove('i');
+  await assert.rejects(make(500).remove('i'), /500/);
 });

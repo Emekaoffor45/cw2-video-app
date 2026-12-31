@@ -50,6 +50,12 @@ function createVideoIndexer({ accountId, resourceId, location, credential = new 
       const { id } = await call(base + '/Videos?' + query, { method: 'POST', headers: await headers() }, 'upload');
       return id;
     },
+    async remove(indexerId) {
+      const res = await fetchFn(base + '/Videos/' + encodeURIComponent(indexerId), {
+        method: 'DELETE', headers: await headers(), signal: AbortSignal.timeout(60000),
+      });
+      if (!res.ok && res.status !== 404) throw new Error('Video Indexer: delete failed with ' + res.status);
+    },
     // Returns null while Video Indexer is still working.
     async result(indexerId) {
       const report = await call(base + '/Videos/' + encodeURIComponent(indexerId) + '/Index', { headers: await headers() }, 'result');

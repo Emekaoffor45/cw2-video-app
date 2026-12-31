@@ -12,7 +12,7 @@ function createMemoryStore() {
     async listVideos({ search, limit, cursor }) {
       const start = Number(cursor) || 0;
       const all = [...videos.values()]
-        .filter((v) => ['processing', 'ready'].includes(v.status))
+        .filter((v) => ['processing', 'ready'].includes(v.status) && !v.deletedAt)
         .filter((v) => !search || v.searchText.includes(search))
         .sort(newestFirst);
       const next = start + limit;

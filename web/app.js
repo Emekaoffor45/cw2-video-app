@@ -172,6 +172,7 @@ function makeCard(video) {
   card.dataset.id = video.id;
   const player = $('video', card);
   for (const b of card.querySelectorAll('.open-comments, .glass')) b.addEventListener('click', () => openComments(video));
+  $('.delete', card).addEventListener('click', () => askDelete(video));
   player.addEventListener('click', () => {
     if (player.paused) return player.play().catch(() => {});
     player.pause();
@@ -214,6 +215,7 @@ function fillCard(card, video) {
   $('.about', card).textContent = video.description;
   $('.ai', card).textContent = 'AI description: ' + video.aiDescription;
   $('.ai', card).hidden = !video.aiDescription;
+  $('.delete', card).hidden = !video.mine;
   const state = $('.state', card);
   state.textContent = video.status === 'failed' ? "This video couldn't be processed" : 'Processing…';
   state.hidden = video.status === 'ready';
@@ -372,6 +374,24 @@ onSubmit($('#comment-form'), async (form) => {
   commentsBox.close();
   toast('Comment posted.');
 }, $('.message', commentsBox));
+
+/* ---------- Delete ---------- */
+const confirmBox = $('#confirm');
+let deleting = null;
+
+function askDelete(video) {
+  deleting = video.id;
+  $('#confirm-name').textContent = video.title;
+  $('.message', confirmBox).textContent = '';
+  confirmBox.showModal();
+}
+
+onSubmit($('#confirm-form'), async () => { // video-service checks that it's really your video
+  await call('videos', V + '/' + deleting, { method: 'DELETE' });
+  confirmBox.close();
+  toast('Video deleted.');
+  loadFeed();
+});
 
 /* ---------- Upload ---------- */
 const uploadBox = $('#upload');

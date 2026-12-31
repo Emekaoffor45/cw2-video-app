@@ -12,11 +12,12 @@ module.exports = ({ store, storage, jwtSecret }) => {
   const router = express.Router();
 
   // What the website sees. Internal fields such as creatorId stay private.
-  const publicVideo = async (v) => ({
+  const publicVideo = async (v, user) => ({
     id: v.id, title: v.title, description: v.description, creatorName: v.creatorName,
     status: v.status, aiDescription: v.aiDescription || null,
     thumbnailUrl: v.thumbnailBlobName ? await storage.thumbnailUrl(v.thumbnailBlobName) : null,
     durationSeconds: v.durationSeconds || null, createdAt: v.createdAt,
+    mine: v.creatorId === user.id, // the website shows Delete only on your own videos
     rating: { average: Math.round(v.ratingAverage * 10) / 10, count: v.ratingCount },
     _links: {
       self: '/api/v1/videos/' + v.id,
@@ -38,7 +39,7 @@ module.exports = ({ store, storage, jwtSecret }) => {
   // Loads the video for any route with :id. Unfinished uploads are hidden from everyone but their owner.
   router.param('id', asyncHandler(async (req, res, next) => {
     const video = await store.getVideo(req.params.id);
-    if (!video || (video.status === 'uploading' && video.creatorId !== req.user.id)) {
+    if (!video || video.deletedAt || (video.status === 'uploading' && video.creatorId !== req.user.id)) {
       return res.status(404).json({ error: 'Video not found' });
     }
     req.video = video;
@@ -66,14 +67,14 @@ module.exports = ({ store, storage, jwtSecret }) => {
       createdAt: new Date().toISOString(),
     };
     await store.createVideo(video);
-    res.status(201).json({ video: await publicVideo(video), uploadUrl: await storage.uploadUrl(video.blobName) });
+    res.status(201).json({ video: await publicVideo(video, req.user), uploadUrl: await storage.uploadUrl(video.blobName) });
   }));
 
   // UPLOAD, step 2: the browser says the file has arrived. We check, then queue the background work.
   router.post('/:id/complete', asyncHandler(async (req, res) => {
     const { video } = req;
     if (video.creatorId !== req.user.id) return res.status(403).json({ error: 'This is not your video' });
-    if (video.status !== 'uploading') return res.json({ video: await publicVideo(video) }); // already done
+    if (video.status !== 'uploading') return res.json({ video: await publicVideo(video, req.user) }); // already done
 
     const file = await storage.fileInfo(video.blobName);
     if (!file || !file.size) return res.status(409).json({ error: 'The video file has not arrived yet' });
@@ -82,7 +83,7 @@ module.exports = ({ store, storage, jwtSecret }) => {
     // Queue first: if this fails the video stays "uploading" and the browser can simply try again.
     await storage.queueJob({ videoId: video.id, blobName: video.blobName });
     await store.updateVideo(video.id, { status: 'processing' });
-    res.status(202).json({ video: await publicVideo({ ...video, status: 'processing' }) });
+    res.status(202).json({ video: await publicVideo({ ...video, status: 'processing' }, req.user) });
   }));
 
   // FEED and SEARCH
@@ -92,12 +93,21 @@ module.exports = ({ store, storage, jwtSecret }) => {
       limit: clamp(req.query.limit, 12, 50),
       cursor: /^\d{1,6}$/.test(req.query.cursor) ? req.query.cursor : null,
     });
-    res.json({ videos: await Promise.all(items.map(publicVideo)), nextCursor });
+    res.json({ videos: await Promise.all(items.map((v) => publicVideo(v, req.user))), nextCursor });
   }));
 
   // VIEW: the converted copy if it is ready, otherwise the original file
   router.get('/:id', asyncHandler(async (req, res) => {
-    res.json({ video: await publicVideo(req.video), playUrl: await storage.playUrl(req.video.playBlobName || req.video.blobName) });
+    res.json({ video: await publicVideo(req.video, req.user), playUrl: await storage.playUrl(req.video.playBlobName || req.video.blobName) });
+  }));
+
+  // DELETE: only the owner. It disappears at once, and processing-service clears the files afterwards.
+  router.delete('/:id', asyncHandler(async (req, res) => {
+    if (req.video.creatorId !== req.user.id) return res.status(403).json({ error: 'This is not your video' });
+    // Queue first, like "complete" above: the job waits until the video is marked.
+    await storage.queueJob({ videoId: req.video.id, step: 'delete' });
+    await store.updateVideo(req.video.id, { deletedAt: new Date().toISOString() });
+    res.status(204).end();
   }));
 
   // COMMENT

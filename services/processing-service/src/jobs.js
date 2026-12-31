@@ -43,7 +43,12 @@ function createJobHandler({ files, store, queue, ai = null }) {
     if (!video.indexerId) {
       const videoUrl = files.readUrl(video.playBlobName || video.blobName, 180);
       const indexerId = await ai.submit({ name: video.id, videoUrl });
-      await store.updateVideo(video.id, { indexerId, aiStatus: 'working' });
+      try {
+        await store.updateVideo(video.id, { indexerId, aiStatus: 'working' });
+      } catch (err) {
+        await ai.remove(indexerId).catch(() => {}); // the video was deleted meanwhile, so don't leave a copy behind
+        throw err;
+      }
       return queue.send({ videoId: video.id, step: 'describe', check: 1 }, AI_WAIT_SECONDS);
     }
     const result = await ai.result(video.indexerId);
@@ -59,9 +64,25 @@ function createJobHandler({ files, store, queue, ai = null }) {
     });
   }
 
+  // The owner deleted the video, so clear everything about it. The record goes last:
+  // if any step fails, the job runs again and still knows what to clear.
+  async function deleteVideo(video) {
+    if (!video.deletedAt) throw new NotReadyError('The delete is still being saved');
+    // Another copy may be converting it right now. Wait, or it would save new files after we've cleared the old ones.
+    if (video.status === 'processing') return queue.send({ videoId: video.id, step: 'delete' }, 30);
+    if (ai && video.indexerId) await ai.remove(video.indexerId);
+    await files.removeAll(video);
+    await store.removeVideo(video.id);
+  }
+
   return {
     async run(job) {
       const video = await store.getVideo(job.videoId);
+      if (video && job.step === 'delete') return deleteVideo(video);
+      if (video && video.deletedAt) { // no point working on it any more
+        if (video.status === 'processing') await store.updateVideo(video.id, { status: 'failed' });
+        return;
+      }
       if (!video || video.status === 'failed') return;
       // video-service queues the job just before it saves "processing". Wait, or it could overwrite our "ready".
       if (video.status === 'uploading') throw new NotReadyError('The upload is still being saved');
@@ -75,7 +96,7 @@ function createJobHandler({ files, store, queue, ai = null }) {
     // Called when a job has failed too many times.
     async giveUp(job) {
       const video = await store.getVideo(job.videoId);
-      if (!video) return;
+      if (!video || job.step === 'delete') return; // already hidden, and the job is kept in the dead-letter queue
       if (job.step === 'describe') await store.updateVideo(video.id, { aiStatus: 'failed' }); // still playable
       else if (video.status === 'processing') {
         await store.updateVideo(video.id, { status: 'failed', failReason: 'We could not process this video' });

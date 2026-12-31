@@ -118,6 +118,7 @@ progress::-moz-progress-bar { background: var(--accent); }
 #comment-form { grid-template-columns: minmax(0, 1fr) auto; gap: .6rem; }
 #comment-form button { min-height: 48px; }
 
+#confirm { width: min(420px, 100vw - 2rem); }
 #toast { position: fixed; inset: 24px auto auto 50%; translate: -50% 0; margin: 0; border: 0; padding: .7rem 1.1rem; border-radius: 10px; background: var(--text); color: #fff; font-weight: 500; max-width: calc(100vw - 2rem); box-shadow: 0 6px 24px rgb(20 23 26 / .3); }
 
 @media (max-width: 800px) {

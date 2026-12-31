@@ -23,6 +23,7 @@
     <symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9.500l6 6 6-6"/></symbol>
     <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
     <symbol id="i-film" viewBox="0 0 24 24"><path d="M12 15.500V5M7.500 9L12 4.500 16.500 9M4.500 15v4.500h15V15"/></symbol>
+    <symbol id="i-bin" viewBox="0 0 24 24"><path d="M5 7h14M9.500 7V4.500h5V7M7 7l.800 12.500h8.400L17 7M10.500 10.500v5.500M13.500 10.500v5.500"/></symbol>
     <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3.500l2.600 5.400 5.900.800-4.300 4.100 1.100 5.900L12 16.800l-5.300 2.900 1.100-5.900L3.500 9.700l5.900-.8z"/></symbol>
     <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.500l11 6.500-11 6.500z"/></symbol>
   </svg>
@@ -104,6 +105,18 @@
     </form>
   </dialog>
 
+  <dialog id="confirm" aria-labelledby="confirm-title">
+    <form id="confirm-form">
+      <h2 id="confirm-title">Delete this video?</h2>
+      <p>"<span id="confirm-name"></span>" and its comments and ratings will be removed for everyone. You can't undo this.</p>
+      <p class="message" role="alert"></p>
+      <div class="row">
+        <button type="button" data-close autofocus>Keep it</button>
+        <button class="main" type="submit">Delete</button>
+      </div>
+    </form>
+  </dialog>
+
   <p id="toast" role="status" popover="manual"></p>
 
   <template id="video-card">
@@ -127,6 +140,7 @@
       <div class="rail">
         <button class="open-comments" type="button"><span class="disc"><svg class="i" aria-hidden="true"><use href="#i-chat"/></svg></span>Comments</button>
         <button class="sound" type="button"><span class="disc"><svg class="i" aria-hidden="true"><use href="#i-mute"/></svg></span><span class="word">Sound off</span></button>
+        <button class="delete" type="button" hidden><span class="disc"><svg class="i" aria-hidden="true"><use href="#i-bin"/></svg></span>Delete</button>
         <button class="move" type="button" data-move="-1" aria-label="Previous video"><span class="disc"><svg class="i" aria-hidden="true"><use href="#i-up"/></svg></span></button>
         <button class="move" type="button" data-move="1" aria-label="Next video"><span class="disc"><svg class="i" aria-hidden="true"><use href="#i-down"/></svg></span></button>
       </div>

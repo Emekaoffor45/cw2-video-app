@@ -130,3 +130,22 @@ test('a video that could not be processed is left out of the feed', async () => 
   await store.updateVideo(await upload('Broken'), { status: 'failed' });
   assert.strictEqual((await call('get', V, ben)).body.videos.length, 0);
 });
+
+test('only the owner can delete a video, and it disappears for everyone', async () => {
+  const { storage, call, upload } = setup();
+  const id = await upload('Old clip');
+  assert.strictEqual((await call('get', V, ada)).body.videos[0].mine, true);
+  assert.strictEqual((await call('get', V, ben)).body.videos[0].mine, false);
+
+  const eve = bearer('eve', 'creator');
+  assert.strictEqual((await call('delete', V + '/' + id)).status, 401);
+  assert.strictEqual((await call('delete', V + '/' + id, ben)).status, 403);
+  assert.strictEqual((await call('delete', V + '/' + id, eve)).status, 403);
+  assert.strictEqual((await call('get', V + '/' + id, ben)).status, 200); // still there
+
+  assert.strictEqual((await call('delete', V + '/' + id, ada)).status, 204);
+  assert.deepStrictEqual(storage.queued.at(-1), { videoId: id, step: 'delete' });
+  assert.strictEqual((await call('get', V, ben)).body.videos.length, 0);
+  assert.strictEqual((await call('get', V + '/' + id, ada)).status, 404);
+  assert.strictEqual((await call('post', V + '/' + id + '/comments', ben, { text: 'hi' })).status, 404);
+});
