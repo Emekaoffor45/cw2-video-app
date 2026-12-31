@@ -9,10 +9,23 @@ let session = JSON.parse(sessionStorage.getItem('session') || 'null');
 function toast(text) {
   const el = $('#toast');
   el.textContent = text;
-  el.hidden = !text;
+  // As a popover it sits above everything, including an open dialog.
+  if (el.matches(':popover-open')) el.hidePopover();
+  el.showPopover();
   clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => { el.hidden = true; }, 6000);
+  toast.timer = setTimeout(() => el.hidePopover(), 4000);
 }
+
+function icon(name) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('class', 'i');
+  svg.setAttribute('aria-hidden', 'true');
+  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+  use.setAttribute('href', '#i-' + name);
+  svg.append(use);
+  return svg;
+}
+const initial = (name) => (name || '?').trim().charAt(0).toUpperCase();
 
 async function call(service, path, { method = 'GET', body } = {}) {
   // A sleeping service needs some seconds to start, so tell people instead of looking broken.
@@ -158,10 +171,16 @@ function makeCard(video) {
   const card = $('#video-card').content.firstElementChild.cloneNode(true);
   card.dataset.id = video.id;
   const player = $('video', card);
-  $('.open-comments', card).addEventListener('click', () => openComments(video));
-  player.addEventListener('click', () => (player.paused ? player.play().catch(() => {}) : player.pause()));
+  for (const b of card.querySelectorAll('.open-comments, .glass')) b.addEventListener('click', () => openComments(video));
+  player.addEventListener('click', () => {
+    if (player.paused) return player.play().catch(() => {});
+    player.pause();
+    card.classList.add('stopped');
+  });
   // Links run out after an hour. If one fails, ask for a fresh one the next time it's on screen.
   player.addEventListener('error', () => { if (player.src) card.dataset.stale = '1'; });
+  player.addEventListener('playing', () => card.classList.remove('stopped'));
+  for (const b of card.querySelectorAll('[data-move]')) b.addEventListener('click', () => move(Number(b.dataset.move)));
   $('.sound', card).addEventListener('click', () => {
     muted = !muted;
     for (const c of feed.children) showSound(c);
@@ -171,7 +190,7 @@ function makeCard(video) {
   for (let n = 1; n <= 5; n += 1) {
     const star = document.createElement('button');
     star.type = 'button';
-    star.textContent = '★';
+    star.append(icon('star'));
     star.setAttribute('aria-label', n + (n === 1 ? ' star' : ' stars'));
     star.addEventListener('click', async () => {
       try {
@@ -191,7 +210,7 @@ function makeCard(video) {
 // textContent (never innerHTML) means a title or comment can't run code on someone's page.
 function fillCard(card, video) {
   $('h2', card).textContent = video.title;
-  $('.by', card).textContent = 'by ' + video.creatorName;
+  $('.by', card).textContent = video.creatorName;
   $('.about', card).textContent = video.description;
   $('.ai', card).textContent = 'AI description: ' + video.aiDescription;
   $('.ai', card).hidden = !video.aiDescription;
@@ -211,9 +230,21 @@ function showSound(card) {
   const player = $('video', card);
   if (!player) return;
   player.muted = muted;
-  $('.sound', card).textContent = muted ? 'Sound off' : 'Sound on';
+  $('.sound use', card).setAttribute('href', muted ? '#i-mute' : '#i-sound');
+  $('.sound .word', card).textContent = muted ? 'Sound off' : 'Sound on';
   $('.sound', card).setAttribute('aria-label', muted ? 'Turn sound on' : 'Turn sound off');
 }
+
+// One video up or down, with the arrow buttons or the arrow keys.
+function move(step) {
+  feed.scrollBy({ top: step * feed.clientHeight });
+}
+document.addEventListener('keydown', (event) => {
+  const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+  if (!step || !session || $('dialog[open]') || event.target.matches('input, textarea')) return;
+  event.preventDefault();
+  move(step);
+});
 
 // Plays only the video on screen, and asks for its link only when it's needed.
 const watcher = new IntersectionObserver((entries) => {
@@ -221,6 +252,7 @@ const watcher = new IntersectionObserver((entries) => {
     card.dataset.visible = isIntersecting ? '1' : '';
     if (isIntersecting) {
       play(card);
+      loadTop(card).catch(() => {}); // an extra, so the video carries on without it
       const cards = [...feed.children];
       if (cards.indexOf(card) >= cards.length - 2) loadMore(false);
     } else {
@@ -277,14 +309,41 @@ $('#home').addEventListener('click', () => {
 });
 
 /* ---------- Comments ---------- */
+// The three newest comments sit on the video itself. Pressing them opens the full list.
+function showTop(card, comments) {
+  const lines = comments.slice(0, 3).map(({ authorName, text }) => {
+    const line = document.createElement('span');
+    const name = document.createElement('b');
+    name.textContent = authorName;
+    line.append(name, ' ' + text);
+    return line;
+  });
+  $('.glass', card).replaceChildren(...(lines.length ? lines : ['Be the first to comment']));
+  $('.glass', card).hidden = false;
+}
+
+async function loadTop(card) {
+  const { comments } = await call('videos', V + '/' + card.dataset.id + '/comments?limit=3');
+  showTop(card, comments);
+}
+
 const commentsBox = $('#comments');
 let commentsFor = null;
 
-function commentLine({ authorName, text }) {
+function commentLine({ authorName, text, createdAt }) {
   const li = document.createElement('li');
+  const face = document.createElement('span');
+  face.className = 'face';
+  face.textContent = initial(authorName);
+  const words = document.createElement('div');
   const name = document.createElement('b');
   name.textContent = authorName;
-  li.append(name, text);
+  const when = document.createElement('small');
+  when.textContent = new Date(createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  const body = document.createElement('p');
+  body.textContent = text;
+  words.append(name, when, body);
+  li.append(face, words);
   return li;
 }
 
@@ -307,11 +366,11 @@ async function openComments(video) {
 }
 
 onSubmit($('#comment-form'), async (form) => {
-  const { comment } = await call('videos', V + '/' + commentsFor + '/comments', { method: 'POST', body: { text: form.get('text') } });
-  const list = $('#comment-list');
-  if (!list.children.length) list.replaceChildren();
-  list.prepend(commentLine(comment));
-  $('#comment-form').reset();
+  await call('videos', V + '/' + commentsFor + '/comments', { method: 'POST', body: { text: form.get('text') } });
+  const card = feed.querySelector('[data-id="' + CSS.escape(commentsFor) + '"]');
+  if (card) loadTop(card).catch(() => {});
+  commentsBox.close();
+  toast('Comment posted.');
 }, $('.message', commentsBox));
 
 /* ---------- Upload ---------- */
@@ -322,6 +381,8 @@ let sending = null;
 
 $('#open-upload').addEventListener('click', () => uploadBox.showModal());
 for (const b of document.querySelectorAll('[data-close]')) b.addEventListener('click', () => b.closest('dialog').close());
+// A click outside the comments closes them. The upload box stays, so a slip can't cancel an upload.
+commentsBox.addEventListener('click', (event) => { if (event.target === commentsBox) commentsBox.close(); });
 uploadBox.addEventListener('close', () => { if (sending) sending.abort(); });
 
 // Sends the file straight to Blob Storage. XMLHttpRequest is used because it reports progress.
@@ -332,7 +393,11 @@ function sendFile(url, file, type) {
     xhr.open('PUT', url);
     xhr.setRequestHeader('x-ms-blob-type', 'BlockBlob');
     xhr.setRequestHeader('Content-Type', type);
-    xhr.upload.onprogress = (e) => { if (e.lengthComputable) bar.value = (e.loaded / e.total) * 100; };
+    xhr.upload.onprogress = (e) => { 
+      if (!e.lengthComputable) return;
+      bar.value = (e.loaded / e.total) * 100;
+      $('[type=submit]', uploadForm).textContent = 'Uploading ' + Math.round(bar.value) + '%';
+    };
     xhr.onload = () => (xhr.status === 201 ? resolve() : reject(new Error('The upload was refused. Please try again.')));
     xhr.onerror = () => reject(new Error('The upload stopped. Check your connection and try again.'));
     xhr.onabort = () => reject(new Error('Upload cancelled.'));
@@ -340,6 +405,14 @@ function sendFile(url, file, type) {
     xhr.send(file);
   });
 }
+
+function showFile() {
+  const file = uploadForm.elements.file.files[0];
+  $('#file-name').textContent = file ? file.name : 'Choose a video, or drop it here';
+  $('#file-info').textContent = file ? (file.size / 1024 / 1024).toFixed(1) + ' MB' : 'MP4, WebM or MOV, up to 200 MB';
+  $('.drop', uploadForm).classList.toggle('full', !!file);
+}
+uploadForm.elements.file.addEventListener('change', showFile);
 
 const TYPES = { mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime' };
 
@@ -358,8 +431,10 @@ onSubmit(uploadForm, async (form) => {
     await call('videos', V + '/' + video.id + '/complete', { method: 'POST' });
   } finally {
     bar.hidden = true;
+    $('[type=submit]', uploadForm).textContent = 'Upload';
   }
   uploadForm.reset();
+  showFile();
   uploadBox.close();
   toast('Uploaded. We are preparing your video now.');
   search = '';
@@ -370,9 +445,11 @@ onSubmit(uploadForm, async (form) => {
 /* ---------- Start ---------- */
 function start() {
   $('#welcome').hidden = !!session;
-  for (const id of ['#feed', '#search', '#account']) $(id).hidden = !session;
+  for (const part of ['#feed', 'header']) $(part).hidden = !session;
   if (!session) { round += 1; watcher.disconnect(); feed.replaceChildren(); return; }
   $('#who').textContent = session.user.name;
+  $('#my-face').textContent = initial(session.user.name);
+  $('#role').textContent = session.user.role === 'creator' ? 'Creator' : 'Viewer';
   $('#open-upload').hidden = session.user.role !== 'creator'; // video-service checks the role again
   loadFeed();
 }

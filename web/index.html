@@ -3,29 +3,55 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self' https://*.azurecontainerapps.io https://cw2videosra01.blob.core.windows.net; img-src 'self' data: https://cw2videosra01.blob.core.windows.net; media-src https://cw2videosra01.blob.core.windows.net; form-action 'self'; base-uri 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self' https://*.azurecontainerapps.io https://cw2videosra01.blob.core.windows.net; img-src 'self' data: https://cw2videosra01.blob.core.windows.net; media-src https://cw2videosra01.blob.core.windows.net; font-src 'self'; form-action 'self'; base-uri 'none'">
   <meta name="referrer" content="no-referrer">
   <title>Cliply</title>
   <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="preload" href="fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <header>
-    <button class="brand" id="home" type="button">Cliply</button>
-    <form id="search" role="search" hidden>
-      <input type="search" name="q" placeholder="Search videos" aria-label="Search videos" maxlength="100">
+  <!-- Icons, used below with <use href="#i-name"> -->
+  <svg hidden>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.500"/><path d="M16 16l4.500 4.500"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-exit" viewBox="0 0 24 24"><path d="M10 4.500H5v15h5M15 8l4 4-4 4M19 12H9.500"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v11.500h-8L7.500 20v-3.500H4z"/></symbol>
+    <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 9a4 4 0 0 1 0 6M18 6.500a7.500 7.500 0 0 1 0 11"/></symbol>
+    <symbol id="i-mute" viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM16 9.500l5 5M21 9.500l-5 5"/></symbol>
+    <symbol id="i-up" viewBox="0 0 24 24"><path d="M6 14.500l6-6 6 6"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9.500l6 6 6-6"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-film" viewBox="0 0 24 24"><path d="M12 15.500V5M7.500 9L12 4.500 16.500 9M4.500 15v4.500h15V15"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3.500l2.600 5.400 5.900.800-4.300 4.100 1.100 5.900L12 16.800l-5.300 2.900 1.100-5.900L3.500 9.700l5.900-.8z"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.500l11 6.500-11 6.500z"/></symbol>
+  </svg>
+
+  <header hidden>
+    <button class="brand" id="home" type="button" aria-label="Cliply, back to all videos"><img src="icon.svg" alt="" width="32" height="32">Cliply</button>
+    <form id="search" role="search">
+      <svg class="i" aria-hidden="true"><use href="#i-search"/></svg>
+      <input type="search" name="q" placeholder="Search" aria-label="Search videos" maxlength="100">
     </form>
-    <nav id="account" hidden>
-      <button id="open-upload" class="main" type="button" hidden>Upload</button>
-      <span id="who"></span>
-      <button id="logout" type="button">Log out</button>
+    <nav id="account">
+      <button id="open-upload" class="main" type="button" hidden><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg><span>Upload</span></button>
+      <div class="me">
+        <span class="face" id="my-face" aria-hidden="true"></span>
+        <span class="who"><b id="who"></b><small id="role"></small></span>
+        <button id="logout" class="plain" type="button" aria-label="Log out" title="Log out"><svg class="i" aria-hidden="true"><use href="#i-exit"/></svg></button>
+      </div>
     </nav>
   </header>
 
   <main>
     <section id="welcome" hidden>
+      <div class="art" aria-hidden="true"></div>
       <div class="card">
-        <h1>Watch and share short videos</h1>
+        <p class="brand"><img src="icon.svg" alt="" width="36" height="36">Cliply</p>
+        <div>
+          <h1>Short videos, made by people you know</h1>
+          <p class="soft">Watch, rate and comment, or share your own.</p>
+        </div>
         <div class="tabs">
           <button type="button" data-tab="login" aria-pressed="true">Log in</button>
           <button type="button" data-tab="register" aria-pressed="false">Create account</button>
@@ -36,11 +62,11 @@
           <label>Password <input name="password" type="password" minlength="8" maxlength="72" autocomplete="current-password" required></label>
           <fieldset data-only="register" hidden>
             <legend>I want to</legend>
-            <label><input type="radio" name="role" value="consumer" checked> Watch, comment and rate</label>
-            <label><input type="radio" name="role" value="creator"> Upload my own videos too</label>
+            <label><input type="radio" name="role" value="consumer" checked><span><b>Watch</b>Rate and comment on videos</span></label>
+            <label><input type="radio" name="role" value="creator"><span><b>Create</b>Upload my own videos too</span></label>
           </fieldset>
-          <button class="main" type="submit">Log in</button>
           <p class="message" role="alert"></p>
+          <button class="main" type="submit">Log in</button>
         </form>
       </div>
     </section>
@@ -50,11 +76,16 @@
 
   <dialog id="upload" aria-labelledby="upload-title">
     <form id="upload-form">
-      <h2 id="upload-title">Upload a video</h2>
-      <label>Video (MP4, WebM or MOV, up to 200 MB) <input name="file" type="file" accept="video/mp4,video/webm,video/quicktime" required></label>
+      <div class="top"><h2 id="upload-title">Upload a video</h2><button type="button" class="plain" data-close aria-label="Close"><svg class="i" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+      <label class="drop">
+        <svg class="i" aria-hidden="true"><use href="#i-film"/></svg>
+        <b id="file-name">Choose a video, or drop it here</b>
+        <span id="file-info">MP4, WebM or MOV, up to 200 MB</span>
+        <input name="file" type="file" accept="video/mp4,video/webm,video/quicktime" aria-label="Video file" required>
+      </label>
       <label>Title <input name="title" maxlength="100" required></label>
       <label>Description <textarea name="description" maxlength="1000" rows="3"></textarea></label>
-      <progress max="100" value="0" hidden></progress>
+      <progress max="100" value="0" aria-label="Upload progress" hidden></progress>
       <p class="message" role="alert"></p>
       <div class="row">
         <button type="button" data-close>Cancel</button>
@@ -64,32 +95,40 @@
   </dialog>
 
   <dialog id="comments" aria-labelledby="comments-title">
-    <div class="row"><h2 id="comments-title">Comments</h2><button type="button" data-close>Close</button></div>
+    <div class="top"><h2 id="comments-title">Comments</h2><button type="button" class="plain" data-close aria-label="Close"><svg class="i" aria-hidden="true"><use href="#i-close"/></svg></button></div>
     <ul id="comment-list"></ul>
+    <p class="message" role="alert"></p>
     <form id="comment-form">
-      <input name="text" placeholder="Add a comment" aria-label="Add a comment" maxlength="500" required>
+      <input name="text" placeholder="Add a comment" aria-label="Add a comment" autocomplete="off" maxlength="500" required>
       <button class="main" type="submit">Post</button>
     </form>
-    <p class="message" role="alert"></p>
   </dialog>
 
-  <p id="toast" role="status" hidden></p>
+  <p id="toast" role="status" popover="manual"></p>
 
   <template id="video-card">
     <article class="video">
-      <video loop muted playsinline preload="none"></video>
-      <button class="sound" type="button" aria-label="Turn sound on">Sound off</button>
-      <p class="state" hidden></p>
-      <div class="info">
-        <h2></h2>
-        <p class="by"></p>
-        <p class="about"></p>
-        <p class="ai" hidden></p>
-        <div class="row">
-          <div class="stars" role="group" aria-label="Rate this video"></div>
-          <span class="average"></span>
-          <button class="open-comments" type="button">Comments</button>
+      <div class="stage">
+        <video loop muted playsinline preload="none"></video>
+        <span class="paused" aria-hidden="true"><svg class="i" aria-hidden="true"><use href="#i-play"/></svg></span>
+        <p class="state" hidden></p>
+        <div class="info">
+          <p class="by"></p>
+          <h2></h2>
+          <p class="about"></p>
+          <p class="ai" hidden></p>
+          <div class="rate">
+            <div class="stars" role="group" aria-label="Rate this video"></div>
+            <span class="average"></span>
+          </div>
+          <button class="glass" type="button" aria-label="Open all comments" hidden></button>
         </div>
+      </div>
+      <div class="rail">
+        <button class="open-comments" type="button"><span class="disc"><svg class="i" aria-hidden="true"><use href="#i-chat"/></svg></span>Comments</button>
+        <button class="sound" type="button"><span class="disc"><svg class="i" aria-hidden="true"><use href="#i-mute"/></svg></span><span class="word">Sound off</span></button>
+        <button class="move" type="button" data-move="-1" aria-label="Previous video"><span class="disc"><svg class="i" aria-hidden="true"><use href="#i-up"/></svg></span></button>
+        <button class="move" type="button" data-move="1" aria-label="Next video"><span class="disc"><svg class="i" aria-hidden="true"><use href="#i-down"/></svg></span></button>
       </div>
     </article>
   </template>
