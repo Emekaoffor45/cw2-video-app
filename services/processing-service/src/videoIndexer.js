@@ -20,13 +20,19 @@ function readReport(report) {
   };
 }
 
+// Microsoft's explanation, for our logs. Anything after ? in a link is cut, because it can hold access rights.
+async function reason(res) {
+  const text = await res.text().catch(() => '');
+  return text.replace(/\?[^\s"']*/g, '?...').replace(/\s+/g, ' ').slice(0, 400);
+}
+
 function createVideoIndexer({ accountId, resourceId, location, credential = new DefaultAzureCredential(), fetchFn = fetch }) {
   const base = API + '/' + location + '/Accounts/' + accountId;
   let saved = { token: null, until: 0 };
 
   async function call(url, options, what) {
     const res = await fetchFn(url, { ...options, signal: AbortSignal.timeout(60000) });
-    if (!res.ok) throw new Error('Video Indexer: ' + what + ' failed with ' + res.status);
+    if (!res.ok) throw new Error('Video Indexer: ' + what + ' failed with ' + res.status + '. ' + await reason(res));
     return res.json();
   }
 

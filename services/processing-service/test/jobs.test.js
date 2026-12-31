@@ -210,3 +210,17 @@ test('Video Indexer delete accepts "already gone" and reports real failures', as
   await make(404).remove('i');
   await assert.rejects(make(500).remove('i'), /500/);
 });
+
+test('a Video Indexer error says why, without leaking the private link', async () => {
+  const ai = createVideoIndexer({
+    accountId: 'a', resourceId: '/r', location: 'x', credential: { getToken: async () => ({ token: 't' }) },
+    fetchFn: async (url) => (url.includes('/generateAccessToken')
+      ? { ok: true, json: async () => ({ accessToken: 'x' }) }
+      : { ok: false, status: 400, text: async () => '{"ErrorType":"URL_BAD","Message":"Cannot read https://s/v.mp4?sv=1&sig=SECRET"}' }),
+  });
+  await assert.rejects(ai.submit({ name: 'n', videoUrl: 'u' }), (err) => {
+    assert.match(err.message, /upload failed with 400.*URL_BAD/);
+    assert.ok(!err.message.includes('SECRET'));
+    return true;
+  });
+});
