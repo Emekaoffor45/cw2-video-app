@@ -60,7 +60,7 @@ jobs:
             settings: COSMOS_KEY=secretref:cosmos-key JWT_SECRET=secretref:jwt-secret
           - service: video-service
             port: 3002
-            settings: COSMOS_KEY=secretref:cosmos-key JWT_SECRET=secretref:jwt-secret STORAGE_CONNECTION_STRING=secretref:storage-connection
+            settings: COSMOS_KEY=secretref:cosmos-key JWT_SECRET=secretref:jwt-secret STORAGE_CONNECTION_STRING=secretref:storage-connection CONTENT_SAFETY_ENDPOINT=https://cw2-safety-ra01.cognitiveservices.azure.com
           - service: processing-service
             port: 3003
             settings: COSMOS_KEY=secretref:cosmos-key STORAGE_CONNECTION_STRING=secretref:storage-connection VI_ACCOUNT_ID=eb7e74f9-9cc1-4346-94d4-c6d066a51805 VI_LOCATION=germanywestcentral
