@@ -68,7 +68,7 @@ jobs:
       SERVICE: ${{ matrix.service }}
       PORT: ${{ matrix.port }}
       SETTINGS: ${{ matrix.settings }}
-      ALWAYS_ON: 0 # copies of user-service and video-service kept running. 0 saves money, 1 avoids the cold start (use 1 for the demo)
+      ALWAYS_ON: 1 # copies of user-service and video-service kept running. 0 saves money, 1 avoids the cold start (use 1 while working and for the demo)
       GROUP: rg-cw2-video
       REGISTRY: cw2acrra01
       IMAGE: cw2acrra01.azurecr.io/${{ matrix.service }}:${{ github.sha }}
