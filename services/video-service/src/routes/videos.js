@@ -8,7 +8,9 @@ const MAX_BYTES = 200 * 1024 * 1024; // 200 MB
 const text = (value) => (typeof value === 'string' ? value.trim() : '');
 const clamp = (value, fallback, max) => Math.min(Math.max(parseInt(value, 10) || fallback, 1), max);
 
-module.exports = ({ store, storage, jwtSecret }) => {
+const HARMFUL = { error: 'This may be harmful to others, so we can\'t post it. Please reword it.' };
+
+module.exports = ({ store, storage, safety, jwtSecret }) => {
   const router = express.Router();
 
   // What the website sees. Internal fields such as creatorId stay private.
@@ -55,6 +57,7 @@ module.exports = ({ store, storage, jwtSecret }) => {
     if (!title || title.length > 100) return res.status(400).json({ error: 'Title must be 1 to 100 characters' });
     if (description.length > 1000) return res.status(400).json({ error: 'Description is too long' });
     if (!Object.hasOwn(TYPES, contentType)) return res.status(400).json({ error: 'Use an MP4, WebM or MOV video' });
+    if (safety && await safety.isHarmful(title + '\n' + description)) return res.status(422).json(HARMFUL);
 
     const id = crypto.randomUUID();
     const video = {
@@ -119,6 +122,7 @@ module.exports = ({ store, storage, jwtSecret }) => {
   router.post('/:id/comments', asyncHandler(async (req, res) => {
     const body = text(req.body.text);
     if (!body || body.length > 500) return res.status(400).json({ error: 'Comment must be 1 to 500 characters' });
+    if (safety && await safety.isHarmful(body)) return res.status(422).json(HARMFUL);
     const comment = {
       id: crypto.randomUUID(), videoId: req.video.id, text: body,
       authorId: req.user.id, authorName: req.user.name, createdAt: new Date().toISOString(),
