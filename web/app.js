@@ -1,0 +1,379 @@
+// The whole website: sign in, feed, search, rate, comment and upload.
+// It never talks to the database. It asks user-service and video-service, and shows what they answer.
+const $ = (selector, root = document) => root.querySelector(selector);
+const V = '/api/v1/videos';
+
+// The login pass lives in this tab only and is gone when the tab closes.
+let session = JSON.parse(sessionStorage.getItem('session') || 'null');
+
+function toast(text) {
+  const el = $('#toast');
+  el.textContent = text;
+  el.hidden = !text;
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => { el.hidden = true; }, 6000);
+}
+
+async function call(service, path, { method = 'GET', body } = {}) {
+  // A sleeping service needs some seconds to start, so tell people instead of looking broken.
+  const slow = setTimeout(() => toast('Waking the service up. The first visit can take a little while.'), 2500);
+  let res;
+  try {
+    res = await fetch(CONFIG[service] + path, {
+      method,
+      headers: {
+        ...(body ? { 'Content-Type': 'application/json' } : {}),
+        ...(session ? { Authorization: 'Bearer ' + session.token } : {}),
+      },
+      body: body && JSON.stringify(body),
+    });
+  } catch {
+    throw new Error("We can't reach the service. Check your connection and try again.");
+  } finally {
+    clearTimeout(slow);
+  }
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 401 && session) {
+    signOut();
+    throw new Error('Your session has ended. Please log in again.');
+  }
+  if (!res.ok) throw new Error(data.error || 'Something went wrong. Please try again.');
+  return data;
+}
+
+// Runs a form's work with its button switched off, and shows any error inside that form.
+function onSubmit(form, work, message = $('.message', form)) {
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const button = $('[type=submit]', form);
+    button.disabled = true;
+    message.textContent = '';
+    try { await work(new FormData(form)); } catch (err) { message.textContent = err.message; }
+    button.disabled = false;
+  });
+}
+
+/* ---------- Sign in ---------- */
+const signIn = $('#sign-in');
+let mode = 'login';
+
+for (const tab of document.querySelectorAll('[data-tab]')) {
+  tab.addEventListener('click', () => {
+    mode = tab.dataset.tab;
+    for (const t of document.querySelectorAll('[data-tab]')) t.setAttribute('aria-pressed', t === tab);
+    for (const el of document.querySelectorAll('[data-only=register]')) el.hidden = mode !== 'register';
+    signIn.elements.name.required = mode === 'register';
+    signIn.elements.password.autocomplete = mode === 'register' ? 'new-password' : 'current-password';
+    $('[type=submit]', signIn).textContent = mode === 'register' ? 'Create account' : 'Log in';
+    $('.message', signIn).textContent = '';
+  });
+}
+
+onSubmit(signIn, async (form) => {
+  const { name, email, password, role } = Object.fromEntries(form);
+  session = await call('users', '/api/v1/users/' + mode, {
+    method: 'POST', body: mode === 'register' ? { name, email, password, role } : { email, password },
+  });
+  sessionStorage.setItem('session', JSON.stringify(session));
+  signIn.reset();
+  start();
+});
+
+function signOut() {
+  session = null;
+  sessionStorage.removeItem('session');
+  for (const d of document.querySelectorAll('dialog[open]')) d.close();
+  start();
+}
+$('#logout').addEventListener('click', signOut);
+
+/* ---------- Feed ---------- */
+const feed = $('#feed');
+let next = null; // where the next page starts
+let search = '';
+let loading = false;
+let round = 0; // goes up on every new search, so late answers to an old one are ignored
+let muted = true;
+
+function note(text, buttonText, action) {
+  const box = document.createElement('div');
+  box.className = 'note';
+  const p = document.createElement('p');
+  p.textContent = text;
+  box.append(p);
+  if (action) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = buttonText;
+    button.addEventListener('click', action);
+    box.append(button);
+  }
+  feed.replaceChildren(box);
+}
+
+async function loadFeed() {
+  round += 1;
+  watcher.disconnect();
+  next = null;
+  loading = false;
+  note('Loading videos…');
+  await loadMore(true);
+}
+
+async function loadMore(first) {
+  if (loading || (!first && !next)) return;
+  loading = true;
+  const mine = round;
+  try {
+    const query = new URLSearchParams({ limit: 6 });
+    if (search) query.set('search', search);
+    if (!first) query.set('cursor', next);
+    const { videos, nextCursor } = await call('videos', V + '?' + query);
+    if (mine !== round) return;
+    if (first) {
+      feed.replaceChildren();
+      feed.scrollTop = 0;
+      if (!videos.length) {
+        note(search ? 'No videos match "' + search + '".' : 'No videos yet. Creators can upload the first one.');
+      }
+    }
+    next = nextCursor;
+    for (const v of videos) {
+      // A new upload can push an old video onto the next page, so skip repeats.
+      if (feed.querySelector('[data-id="' + CSS.escape(v.id) + '"]')) continue;
+      const card = makeCard(v);
+      feed.append(card);
+      watcher.observe(card);
+    }
+  } catch (err) {
+    if (mine !== round) return;
+    if (first && session) note(err.message, 'Try again', loadFeed);
+    else toast(err.message);
+  } finally {
+    if (mine === round) loading = false;
+  }
+}
+
+function makeCard(video) {
+  const card = $('#video-card').content.firstElementChild.cloneNode(true);
+  card.dataset.id = video.id;
+  const player = $('video', card);
+  $('.open-comments', card).addEventListener('click', () => openComments(video));
+  player.addEventListener('click', () => (player.paused ? player.play().catch(() => {}) : player.pause()));
+  // Links run out after an hour. If one fails, ask for a fresh one the next time it's on screen.
+  player.addEventListener('error', () => { if (player.src) card.dataset.stale = '1'; });
+  $('.sound', card).addEventListener('click', () => {
+    muted = !muted;
+    for (const c of feed.children) showSound(c);
+  });
+
+  const stars = $('.stars', card);
+  for (let n = 1; n <= 5; n += 1) {
+    const star = document.createElement('button');
+    star.type = 'button';
+    star.textContent = '★';
+    star.setAttribute('aria-label', n + (n === 1 ? ' star' : ' stars'));
+    star.addEventListener('click', async () => {
+      try {
+        const { rating } = await call('videos', V + '/' + video.id + '/rating', { method: 'PUT', body: { stars: n } });
+        video.rating = rating;
+        showRating(card, rating);
+        toast('You gave this ' + n + (n === 1 ? ' star.' : ' stars.'));
+      } catch (err) { toast(err.message); }
+    });
+    stars.append(star);
+  }
+  fillCard(card, video);
+  showSound(card);
+  return card;
+}
+
+// textContent (never innerHTML) means a title or comment can't run code on someone's page.
+function fillCard(card, video) {
+  $('h2', card).textContent = video.title;
+  $('.by', card).textContent = 'by ' + video.creatorName;
+  $('.about', card).textContent = video.description;
+  $('.ai', card).textContent = 'AI description: ' + video.aiDescription;
+  $('.ai', card).hidden = !video.aiDescription;
+  const state = $('.state', card);
+  state.textContent = video.status === 'failed' ? "This video couldn't be processed" : 'Processing…';
+  state.hidden = video.status === 'ready';
+  if (video.thumbnailUrl) $('video', card).poster = video.thumbnailUrl;
+  showRating(card, video.rating);
+}
+
+function showRating(card, { average, count }) {
+  [...$('.stars', card).children].forEach((s, i) => s.classList.toggle('on', i < Math.round(average)));
+  $('.average', card).textContent = count ? average + ' (' + count + ')' : 'No ratings yet';
+}
+
+function showSound(card) {
+  const player = $('video', card);
+  if (!player) return;
+  player.muted = muted;
+  $('.sound', card).textContent = muted ? 'Sound off' : 'Sound on';
+  $('.sound', card).setAttribute('aria-label', muted ? 'Turn sound on' : 'Turn sound off');
+}
+
+// Plays only the video on screen, and asks for its link only when it's needed.
+const watcher = new IntersectionObserver((entries) => {
+  for (const { target: card, isIntersecting } of entries) {
+    card.dataset.visible = isIntersecting ? '1' : '';
+    if (isIntersecting) {
+      play(card);
+      const cards = [...feed.children];
+      if (cards.indexOf(card) >= cards.length - 2) loadMore(false);
+    } else {
+      $('video', card).pause();
+    }
+  }
+}, { root: feed, threshold: 0.6 });
+
+async function play(card) {
+  const player = $('video', card);
+  try {
+    if (!player.src || card.dataset.stale) {
+      const { video, playUrl } = await call('videos', V + '/' + card.dataset.id);
+      delete card.dataset.stale;
+      fillCard(card, video);
+      player.src = playUrl;
+      if (video.status === 'processing') setTimeout(() => checkAgain(card), 5000);
+    }
+    if (card.dataset.visible) await player.play();
+  } catch (err) {
+    // The browser may refuse to autoplay, or the person scrolled on. Both are fine.
+    if (!['NotAllowedError', 'AbortError', 'NotSupportedError'].includes(err.name)) toast(err.message);
+  }
+}
+
+// While a video is being processed, look again until the converted copy is ready.
+async function checkAgain(card, tries = 0) {
+  if (!card.isConnected || !session || tries > 60) return;
+  try {
+    const { video } = await call('videos', V + '/' + card.dataset.id);
+    if (video.status !== 'processing') {
+      fillCard(card, video);
+      card.dataset.stale = '1';
+      if (card.dataset.visible) play(card);
+      return;
+    }
+  } catch { /* try again below */ }
+  setTimeout(() => checkAgain(card, tries + 1), 10000);
+}
+
+$('#search').addEventListener('submit', (event) => {
+  event.preventDefault();
+  search = event.target.elements.q.value.trim();
+  loadFeed();
+});
+$('#search input').addEventListener('search', (event) => { // the small x in the search box
+  if (!event.target.value && search) { search = ''; loadFeed(); }
+});
+$('#home').addEventListener('click', () => {
+  if (!session) return;
+  search = '';
+  $('#search').reset();
+  loadFeed();
+});
+
+/* ---------- Comments ---------- */
+const commentsBox = $('#comments');
+let commentsFor = null;
+
+function commentLine({ authorName, text }) {
+  const li = document.createElement('li');
+  const name = document.createElement('b');
+  name.textContent = authorName;
+  li.append(name, text);
+  return li;
+}
+
+async function openComments(video) {
+  commentsFor = video.id;
+  const list = $('#comment-list');
+  list.replaceChildren('Loading…');
+  $('.message', commentsBox).textContent = '';
+  $('#comment-form').reset();
+  commentsBox.showModal();
+  try {
+    const { comments } = await call('videos', V + '/' + video.id + '/comments');
+    if (commentsFor !== video.id) return;
+    list.replaceChildren(...comments.map(commentLine));
+    if (!comments.length) list.replaceChildren('No comments yet. Say something first.');
+  } catch (err) {
+    list.replaceChildren();
+    $('.message', commentsBox).textContent = err.message;
+  }
+}
+
+onSubmit($('#comment-form'), async (form) => {
+  const { comment } = await call('videos', V + '/' + commentsFor + '/comments', { method: 'POST', body: { text: form.get('text') } });
+  const list = $('#comment-list');
+  if (!list.children.length) list.replaceChildren();
+  list.prepend(commentLine(comment));
+  $('#comment-form').reset();
+}, $('.message', commentsBox));
+
+/* ---------- Upload ---------- */
+const uploadBox = $('#upload');
+const uploadForm = $('#upload-form');
+const bar = $('progress', uploadBox);
+let sending = null;
+
+$('#open-upload').addEventListener('click', () => uploadBox.showModal());
+for (const b of document.querySelectorAll('[data-close]')) b.addEventListener('click', () => b.closest('dialog').close());
+uploadBox.addEventListener('close', () => { if (sending) sending.abort(); });
+
+// Sends the file straight to Blob Storage. XMLHttpRequest is used because it reports progress.
+function sendFile(url, file, type) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    sending = xhr;
+    xhr.open('PUT', url);
+    xhr.setRequestHeader('x-ms-blob-type', 'BlockBlob');
+    xhr.setRequestHeader('Content-Type', type);
+    xhr.upload.onprogress = (e) => { if (e.lengthComputable) bar.value = (e.loaded / e.total) * 100; };
+    xhr.onload = () => (xhr.status === 201 ? resolve() : reject(new Error('The upload was refused. Please try again.')));
+    xhr.onerror = () => reject(new Error('The upload stopped. Check your connection and try again.'));
+    xhr.onabort = () => reject(new Error('Upload cancelled.'));
+    xhr.onloadend = () => { sending = null; };
+    xhr.send(file);
+  });
+}
+
+const TYPES = { mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime' };
+
+onSubmit(uploadForm, async (form) => {
+  const file = form.get('file');
+  const type = TYPES[file.name.split('.').pop().toLowerCase()];
+  if (!type) throw new Error('Choose an MP4, WebM or MOV video.');
+  if (file.size > 200 * 1024 * 1024) throw new Error('This video is over 200 MB. Choose a smaller one.');
+  bar.value = 0;
+  bar.hidden = false;
+  try {
+    const { video, uploadUrl } = await call('videos', V, {
+      method: 'POST', body: { title: form.get('title'), description: form.get('description'), contentType: type },
+    });
+    await sendFile(uploadUrl, file, type);
+    await call('videos', V + '/' + video.id + '/complete', { method: 'POST' });
+  } finally {
+    bar.hidden = true;
+  }
+  uploadForm.reset();
+  uploadBox.close();
+  toast('Uploaded. We are preparing your video now.');
+  search = '';
+  $('#search').reset();
+  loadFeed();
+});
+
+/* ---------- Start ---------- */
+function start() {
+  $('#welcome').hidden = !!session;
+  for (const id of ['#feed', '#search', '#account']) $(id).hidden = !session;
+  if (!session) { round += 1; watcher.disconnect(); feed.replaceChildren(); return; }
+  $('#who').textContent = session.user.name;
+  $('#open-upload').hidden = session.user.role !== 'creator'; // video-service checks the role again
+  loadFeed();
+}
+start();

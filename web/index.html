@@ -2,11 +2,99 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>CW2 Video App</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self' https://*.azurecontainerapps.io https://cw2videosra01.blob.core.windows.net; img-src 'self' data: https://cw2videosra01.blob.core.windows.net; media-src https://cw2videosra01.blob.core.windows.net; form-action 'self'; base-uri 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>Cliply</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <h1>CW2 Video App</h1>
-  <p>Frontend placeholder. The real UI comes later.</p>
+  <header>
+    <button class="brand" id="home" type="button">Cliply</button>
+    <form id="search" role="search" hidden>
+      <input type="search" name="q" placeholder="Search videos" aria-label="Search videos" maxlength="100">
+    </form>
+    <nav id="account" hidden>
+      <button id="open-upload" class="main" type="button" hidden>Upload</button>
+      <span id="who"></span>
+      <button id="logout" type="button">Log out</button>
+    </nav>
+  </header>
+
+  <main>
+    <section id="welcome" hidden>
+      <div class="card">
+        <h1>Watch and share short videos</h1>
+        <div class="tabs">
+          <button type="button" data-tab="login" aria-pressed="true">Log in</button>
+          <button type="button" data-tab="register" aria-pressed="false">Create account</button>
+        </div>
+        <form id="sign-in">
+          <label data-only="register" hidden>Name <input name="name" autocomplete="name" maxlength="60"></label>
+          <label>Email <input name="email" type="email" autocomplete="email" required></label>
+          <label>Password <input name="password" type="password" minlength="8" maxlength="72" autocomplete="current-password" required></label>
+          <fieldset data-only="register" hidden>
+            <legend>I want to</legend>
+            <label><input type="radio" name="role" value="consumer" checked> Watch, comment and rate</label>
+            <label><input type="radio" name="role" value="creator"> Upload my own videos too</label>
+          </fieldset>
+          <button class="main" type="submit">Log in</button>
+          <p class="message" role="alert"></p>
+        </form>
+      </div>
+    </section>
+
+    <section id="feed" aria-label="Videos" hidden></section>
+  </main>
+
+  <dialog id="upload" aria-labelledby="upload-title">
+    <form id="upload-form">
+      <h2 id="upload-title">Upload a video</h2>
+      <label>Video (MP4, WebM or MOV, up to 200 MB) <input name="file" type="file" accept="video/mp4,video/webm,video/quicktime" required></label>
+      <label>Title <input name="title" maxlength="100" required></label>
+      <label>Description <textarea name="description" maxlength="1000" rows="3"></textarea></label>
+      <progress max="100" value="0" hidden></progress>
+      <p class="message" role="alert"></p>
+      <div class="row">
+        <button type="button" data-close>Cancel</button>
+        <button class="main" type="submit">Upload</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="comments" aria-labelledby="comments-title">
+    <div class="row"><h2 id="comments-title">Comments</h2><button type="button" data-close>Close</button></div>
+    <ul id="comment-list"></ul>
+    <form id="comment-form">
+      <input name="text" placeholder="Add a comment" aria-label="Add a comment" maxlength="500" required>
+      <button class="main" type="submit">Post</button>
+    </form>
+    <p class="message" role="alert"></p>
+  </dialog>
+
+  <p id="toast" role="status" hidden></p>
+
+  <template id="video-card">
+    <article class="video">
+      <video loop muted playsinline preload="none"></video>
+      <button class="sound" type="button" aria-label="Turn sound on">Sound off</button>
+      <p class="state" hidden></p>
+      <div class="info">
+        <h2></h2>
+        <p class="by"></p>
+        <p class="about"></p>
+        <p class="ai" hidden></p>
+        <div class="row">
+          <div class="stars" role="group" aria-label="Rate this video"></div>
+          <span class="average"></span>
+          <button class="open-comments" type="button">Comments</button>
+        </div>
+      </div>
+    </article>
+  </template>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
 </body>
 </html>
