@@ -1,10 +1,13 @@
-name: CI
+name: CI/CD
 
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
+
+permissions:
+  contents: read
 
 jobs:
   test-and-build:
@@ -37,4 +40,78 @@ jobs:
       - name: Build Docker image
         run: docker build -t ${{ matrix.service }}:${{ github.sha }} .
 
-# Deploy stage (push images + deploy each service to Azure Container Apps) is added once Azure is set up.
+  # Runs only after every service has passed its tests, and only for the main branch.
+  deploy:
+    needs: test-and-build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # lets GitHub prove who it is to Azure, so no Azure password is stored
+    concurrency:
+      group: deploy-${{ matrix.service }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - service: user-service
+            port: 3001
+            settings: COSMOS_KEY=secretref:cosmos-key JWT_SECRET=secretref:jwt-secret
+          - service: video-service
+            port: 3002
+            settings: COSMOS_KEY=secretref:cosmos-key JWT_SECRET=secretref:jwt-secret STORAGE_CONNECTION_STRING=secretref:storage-connection
+          - service: processing-service
+            port: 3003
+            settings: COSMOS_KEY=secretref:cosmos-key STORAGE_CONNECTION_STRING=secretref:storage-connection
+    env:
+      SERVICE: ${{ matrix.service }}
+      PORT: ${{ matrix.port }}
+      SETTINGS: ${{ matrix.settings }}
+      GROUP: rg-cw2-video
+      REGISTRY: cw2acrra01
+      IMAGE: cw2acrra01.azurecr.io/${{ matrix.service }}:${{ github.sha }}
+      COSMOS_ENDPOINT: https://cw2cosmosra01.documents.azure.com:443/
+      ALLOWED_ORIGIN: https://website-not-ready.invalid # changes to the website's address once it exists
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Build and push the image
+        run: |
+          az acr login --name "$REGISTRY"
+          docker build -t "$IMAGE" "services/$SERVICE"
+          docker push "$IMAGE"
+
+      - name: Deploy to Azure Container Apps
+        id: deploy
+        run: |
+          APPS=$(az containerapp list -g "$GROUP" --query "[].name" -o tsv)
+          if ! grep -qx "$SERVICE" <<< "$APPS"; then
+            echo "::notice::$SERVICE has no container app yet, so its image was only pushed."
+            exit 0
+          fi
+          # $SETTINGS is unquoted on purpose: it holds several NAME=value pairs.
+          az containerapp update -g "$GROUP" -n "$SERVICE" --image "$IMAGE" \
+            --set-env-vars PORT="$PORT" COSMOS_ENDPOINT="$COSMOS_ENDPOINT" ALLOWED_ORIGIN="$ALLOWED_ORIGIN" $SETTINGS -o none
+          HOST=$(az containerapp show -g "$GROUP" -n "$SERVICE" --query "properties.configuration.ingress.fqdn" -o tsv)
+          if [ -n "$HOST" ]; then
+            az containerapp ingress update -g "$GROUP" -n "$SERVICE" --target-port "$PORT" -o none
+            echo "host=$HOST" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check the live service
+        if: steps.deploy.outputs.host != ''
+        run: |
+          for i in $(seq 1 18); do
+            ANSWER=$(curl -s --max-time 10 "https://${{ steps.deploy.outputs.host }}/health" || true)
+            echo "$ANSWER"
+            grep -q "\"service\":\"$SERVICE\"" <<< "$ANSWER" && exit 0
+            sleep 10
+          done
+          echo "::error::$SERVICE did not answer /health in time"
+          exit 1
