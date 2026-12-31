@@ -100,7 +100,10 @@ jobs:
             --set-env-vars PORT="$PORT" COSMOS_ENDPOINT="$COSMOS_ENDPOINT" ALLOWED_ORIGIN="$ALLOWED_ORIGIN" $SETTINGS -o none
           HOST=$(az containerapp show -g "$GROUP" -n "$SERVICE" --query "properties.configuration.ingress.fqdn" -o tsv)
           if [ -n "$HOST" ]; then
-            az containerapp ingress update -g "$GROUP" -n "$SERVICE" --target-port "$PORT" -o none
+            NOW=$(az containerapp show -g "$GROUP" -n "$SERVICE" --query "properties.configuration.ingress.targetPort" -o tsv)
+            if [ "$NOW" != "$PORT" ]; then
+              az containerapp ingress update -g "$GROUP" -n "$SERVICE" --target-port "$PORT" -o none
+            fi
             echo "host=$HOST" >> "$GITHUB_OUTPUT"
           fi
 
