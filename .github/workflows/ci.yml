@@ -68,6 +68,7 @@ jobs:
       SERVICE: ${{ matrix.service }}
       PORT: ${{ matrix.port }}
       SETTINGS: ${{ matrix.settings }}
+      ALWAYS_ON: 0 # copies of user-service and video-service kept running. 0 saves money, 1 avoids the cold start (use 1 for the demo)
       GROUP: rg-cw2-video
       REGISTRY: cw2acrra01
       IMAGE: cw2acrra01.azurecr.io/${{ matrix.service }}:${{ github.sha }}
@@ -96,9 +97,7 @@ jobs:
             echo "::notice::$SERVICE has no container app yet, so its image was only pushed."
             exit 0
           fi
-          # Visitors wait on the first two services, so one copy of each stays on (no cold start).
-          # processing-service still sleeps until a job arrives.
-          SCALE="--min-replicas 1"
+          SCALE="--min-replicas $ALWAYS_ON"
           if [ "$SERVICE" = processing-service ]; then
             SCALE=""
             SETTINGS="$SETTINGS VI_RESOURCE_ID=/subscriptions/$(az account show --query id -o tsv)/resourceGroups/$GROUP/providers/Microsoft.VideoIndexer/accounts/cw2-indexer-ra01"
