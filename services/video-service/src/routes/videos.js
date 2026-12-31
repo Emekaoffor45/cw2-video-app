@@ -14,7 +14,7 @@ module.exports = ({ store, storage, jwtSecret }) => {
   // What the website sees. Internal fields such as creatorId stay private.
   const publicVideo = async (v, user) => ({
     id: v.id, title: v.title, description: v.description, creatorName: v.creatorName,
-    status: v.status, aiDescription: v.aiDescription || null,
+    status: v.status, aiDescription: v.aiDescription || null, aiStatus: v.aiStatus || null,
     thumbnailUrl: v.thumbnailBlobName ? await storage.thumbnailUrl(v.thumbnailBlobName) : null,
     durationSeconds: v.durationSeconds || null, createdAt: v.createdAt,
     mine: v.creatorId === user.id, // the website shows Delete only on your own videos

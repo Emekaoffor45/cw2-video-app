@@ -234,8 +234,11 @@ function fillCard(card, video) {
   $('h2', card).textContent = video.title;
   $('.by', card).textContent = video.creatorName;
   $('.about', card).textContent = video.description;
-  $('.ai', card).textContent = 'AI description: ' + video.aiDescription;
-  $('.ai', card).hidden = !video.aiDescription;
+  const aiText = video.aiDescription || {
+    waiting: 'in progress…', working: 'in progress…', done: 'nothing recognised in this video', failed: 'not available',
+  }[video.aiStatus];
+  $('.ai', card).textContent = 'AI description: ' + aiText;
+  $('.ai', card).hidden = !aiText || video.status !== 'ready';
   $('.delete', card).hidden = !video.mine;
   const state = $('.state', card);
   state.textContent = video.status === 'failed' ? "This video couldn't be processed" : 'Processing…';
@@ -307,7 +310,7 @@ async function play(card) {
       delete card.dataset.stale;
       fillCard(card, video);
       player.src = playUrl;
-      if (video.status === 'processing') setTimeout(() => checkAgain(card), 5000);
+      if (isBusy(video)) setTimeout(() => checkAgain(card, video.status), 5000);
     }
     if (card.dataset.visible) await player.play();
   } catch (err) {
@@ -316,19 +319,22 @@ async function play(card) {
   }
 }
 
-// While a video is being processed, look again until the converted copy is ready.
-async function checkAgain(card, tries = 0) {
-  if (!card.isConnected || !session || tries > 60) return;
+// While a video is being converted or described, look again until both are done.
+const isBusy = (video) => video.status === 'processing' || ['waiting', 'working'].includes(video.aiStatus);
+
+async function checkAgain(card, before, tries = 0) {
+  if (!card.isConnected || !session || tries > 90) return;
   try {
     const { video } = await call('videos', V + '/' + card.dataset.id);
-    if (video.status !== 'processing') {
-      fillCard(card, video);
+    fillCard(card, video);
+    if (before === 'processing' && video.status !== 'processing') { // switch to the converted copy, which also keeps checking
       card.dataset.stale = '1';
-      if (card.dataset.visible) play(card);
-      return;
+      if (card.dataset.visible) return play(card);
     }
+    if (!isBusy(video)) return;
+    before = video.status;
   } catch { /* try again below */ }
-  setTimeout(() => checkAgain(card, tries + 1), 10000);
+  setTimeout(() => checkAgain(card, before, tries + 1), 10000);
 }
 
 $('#search').addEventListener('submit', (event) => {

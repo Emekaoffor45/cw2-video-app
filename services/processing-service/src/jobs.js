@@ -33,7 +33,10 @@ function createJobHandler({ files, store, queue, ai = null }) {
       }
     }
     // The video is already live here. The AI part is an extra and runs as its own job.
-    if (ai && !video.aiStatus) await queue.send({ videoId: video.id, step: 'describe', check: 0 });
+    if (ai && !video.aiStatus) {
+      await queue.send({ videoId: video.id, step: 'describe', check: 0 });
+      await store.updateVideo(video.id, { aiStatus: 'waiting' }); // so the website can say what is going on
+    }
   }
 
   // STEP 2: ask Video Indexer what is in the video, so people can search for it.
@@ -57,6 +60,7 @@ function createJobHandler({ files, store, queue, ai = null }) {
       if (check > AI_MAX_CHECKS) return store.updateVideo(video.id, { aiStatus: 'failed' });
       return queue.send({ videoId: video.id, step: 'describe', check }, AI_WAIT_SECONDS);
     }
+    console.log('Video Indexer finished', video.id, result.failed ? 'failed' : (result.description ? 'found something' : 'found nothing'));
     if (result.failed) return store.updateVideo(video.id, { aiStatus: 'failed' });
     const own = [video.title, video.description, video.creatorName].join(' ').toLowerCase();
     await store.updateVideo(video.id, {
