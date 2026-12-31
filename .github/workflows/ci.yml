@@ -96,12 +96,17 @@ jobs:
             echo "::notice::$SERVICE has no container app yet, so its image was only pushed."
             exit 0
           fi
+          # Visitors wait on the first two services, so one copy of each stays on (no cold start).
+          # processing-service still sleeps until a job arrives.
+          SCALE="--min-replicas 1"
           if [ "$SERVICE" = processing-service ]; then
+            SCALE=""
             SETTINGS="$SETTINGS VI_RESOURCE_ID=/subscriptions/$(az account show --query id -o tsv)/resourceGroups/$GROUP/providers/Microsoft.VideoIndexer/accounts/cw2-indexer-ra01"
           fi
-          # $SETTINGS is unquoted on purpose: it holds several NAME=value pairs.
-          az containerapp update -g "$GROUP" -n "$SERVICE" --image "$IMAGE" \
+          # $SETTINGS and $SCALE are unquoted on purpose: they hold several words.
+          az containerapp update -g "$GROUP" -n "$SERVICE" --image "$IMAGE" $SCALE \
             --set-env-vars PORT="$PORT" COSMOS_ENDPOINT="$COSMOS_ENDPOINT" ALLOWED_ORIGIN="$ALLOWED_ORIGIN" $SETTINGS -o none
+          az containerapp show -g "$GROUP" -n "$SERVICE" --query "properties.template.{scale: scale, resources: containers[0].resources}" -o json
           HOST=$(az containerapp show -g "$GROUP" -n "$SERVICE" --query "properties.configuration.ingress.fqdn" -o tsv)
           if [ -n "$HOST" ]; then
             NOW=$(az containerapp show -g "$GROUP" -n "$SERVICE" --query "properties.configuration.ingress.targetPort" -o tsv)
